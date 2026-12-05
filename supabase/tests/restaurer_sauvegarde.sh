@@ -4,9 +4,10 @@
 # de sauvegarde, et un « nouveau projet » où les comptes ont été recréés avec d'autres identifiants.
 # Contrôle que le dump brut est refusé (clé étrangère vers auth.users), que le remappage de
 # `user_id` le rend restaurable, et que la restauration est complète.
-# Le projet est partagé avec Cartouche : le dump couvre aussi le schéma `cartouche`, dont les
-# migrations vivent dans le dépôt Cartouche (CARTOUCHE_MIGRATIONS, par défaut le dépôt voisin).
-# Usage : [CARTOUCHE_MIGRATIONS=/chemin/vers/Cartouche/supabase/migrations] supabase/tests/restaurer_sauvegarde.sh
+# Le projet est partagé avec Cartouche et Feuillet : le dump couvre aussi les schémas `cartouche` et
+# `feuillet`, dont les migrations vivent dans leurs dépôts (CARTOUCHE_MIGRATIONS et FEUILLET_MIGRATIONS,
+# par défaut les dépôts voisins).
+# Usage : [CARTOUCHE_MIGRATIONS=/chemin/vers/Cartouche/supabase/migrations] [FEUILLET_MIGRATIONS=/chemin/vers/Feuillet/supabase/migrations] supabase/tests/restaurer_sauvegarde.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -16,6 +17,11 @@ tmp="$(mktemp -d)"
 cartouche_migrations="${CARTOUCHE_MIGRATIONS:-$(cd .. && pwd)/Cartouche/supabase/migrations}"
 if ! ls "$cartouche_migrations"/*.sql >/dev/null 2>&1; then
     echo "ÉCHEC : migrations de Cartouche introuvables dans $cartouche_migrations (variable CARTOUCHE_MIGRATIONS)" >&2
+    exit 1
+fi
+feuillet_migrations="${FEUILLET_MIGRATIONS:-$(cd .. && pwd)/Feuillet/supabase/migrations}"
+if ! ls "$feuillet_migrations"/*.sql >/dev/null 2>&1; then
+    echo "ÉCHEC : migrations de Feuillet introuvables dans $feuillet_migrations (variable FEUILLET_MIGRATIONS)" >&2
     exit 1
 fi
 trap 'docker rm -f "$source_c" "$cible_c" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
@@ -29,7 +35,7 @@ demarrer() {
     docker run -d --name "$1" -e POSTGRES_PASSWORD=test postgres:18 >/dev/null
     until docker exec "$1" pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done
     sleep 2
-    for fichier in supabase/tests/00_simulation_supabase.sql supabase/migrations/*.sql "$cartouche_migrations"/*.sql; do
+    for fichier in supabase/tests/00_simulation_supabase.sql supabase/migrations/*.sql "$cartouche_migrations"/*.sql "$feuillet_migrations"/*.sql; do
         docker exec -i "$1" psql -U postgres -v ON_ERROR_STOP=1 -q <"$fichier"
     done
 }
@@ -61,8 +67,19 @@ requete "$source_c" "insert into cartouche.game (id, user_id, title, platform, g
     ('55555555-5555-4555-8555-555555555555', '$ancien_a', 'Autre jeu de A', 'Switch', 'Action', 'TERMINE'),
     ('66666666-6666-4666-8666-666666666666', '$ancien_b', 'Jeu de B', 'PS5', 'Course', 'A_FAIRE')"
 
+# Feuillet : une saga, deux romans dont un rattaché à la saga, un manga avec ses tomes lus.
+requete "$source_c" "insert into feuillet.saga (id, user_id, title) values
+    ('77777777-7777-4777-8777-777777777777', '$ancien_a', 'Saga de A')"
+requete "$source_c" "insert into feuillet.book (id, user_id, kind, title, status, saga_id, saga_position) values
+    ('88888888-8888-4888-8888-888888888888', '$ancien_a', 'ROMAN', 'Tome 1 de A', 'LU', '77777777-7777-4777-8777-777777777777', 1),
+    ('99999999-9999-4999-8999-999999999999', '$ancien_a', 'MANGA', 'Manga de A', 'EN_COURS', null, null),
+    ('aaaaaaaa-1111-4111-8111-111111111111', '$ancien_b', 'ROMAN', 'Roman de B', 'A_LIRE', null, null)"
+requete "$source_c" "insert into feuillet.read_volume (book_id, volume, user_id) values
+    ('99999999-9999-4999-8999-999999999999', 1, '$ancien_a'),
+    ('99999999-9999-4999-8999-999999999999', 2, '$ancien_a')"
+
 # Mêmes options que le job `sauvegarde_supabase`.
-docker exec "$source_c" pg_dump -U postgres --data-only --schema=public --schema=cartouche --no-owner >"$tmp/sauvegarde.sql"
+docker exec "$source_c" pg_dump -U postgres --data-only --schema=public --schema=cartouche --schema=feuillet --no-owner >"$tmp/sauvegarde.sql"
 test -s "$tmp/sauvegarde.sql"
 
 # Nouveau projet : adresses autorisées à la main, comptes créés par la reconnexion Google avec
@@ -87,6 +104,7 @@ grep -q "foreign key constraint" "$tmp/refus.txt" || {
 }
 verifier "rien n'est restauré après le refus" "$(requete "$cible_c" 'select count(*) from public.media')" 0
 verifier "rien n'est restauré après le refus (cartouche)" "$(requete "$cible_c" 'select count(*) from cartouche.game')" 0
+verifier "rien n'est restauré après le refus (feuillet)" "$(requete "$cible_c" 'select count(*) from feuillet.book')" 0
 
 # Procédure documentée : remplacer chaque ancien identifiant de compte par le nouveau.
 sed -e "s/$ancien_a/$nouveau_a/g" -e "s/$ancien_b/$nouveau_b/g" "$tmp/sauvegarde.sql" >"$tmp/remappee.sql"
@@ -116,5 +134,17 @@ verifier "identifiants de jeu conservés" \
          '66666666-6666-4666-8666-666666666666')")" 3
 verifier "aucun ancien identifiant de compte (cartouche)" \
     "$(requete "$cible_c" "select count(*) from cartouche.game where user_id in ('$ancien_a', '$ancien_b')")" 0
+
+verifier "sagas restaurées" "$(requete "$cible_c" 'select count(*) from feuillet.saga')" 1
+verifier "livres restaurés" "$(requete "$cible_c" 'select count(*) from feuillet.book')" 3
+verifier "tomes lus restaurés" "$(requete "$cible_c" 'select count(*) from feuillet.read_volume')" 2
+verifier "livres de A" \
+    "$(requete "$cible_c" "select count(*) from feuillet.book where user_id = '$nouveau_a'")" 2
+verifier "livres de B" \
+    "$(requete "$cible_c" "select count(*) from feuillet.book where user_id = '$nouveau_b'")" 1
+verifier "rattachement à la saga conservé" \
+    "$(requete "$cible_c" "select count(*) from feuillet.book where saga_id = '77777777-7777-4777-8777-777777777777'")" 1
+verifier "aucun ancien identifiant de compte (feuillet)" \
+    "$(requete "$cible_c" "select (select count(*) from feuillet.book where user_id in ('$ancien_a', '$ancien_b')) + (select count(*) from feuillet.saga where user_id in ('$ancien_a', '$ancien_b')) + (select count(*) from feuillet.read_volume where user_id in ('$ancien_a', '$ancien_b'))")" 0
 
 echo "Restauration vérifiée."
