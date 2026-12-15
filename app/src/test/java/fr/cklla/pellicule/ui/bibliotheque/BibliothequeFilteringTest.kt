@@ -97,4 +97,34 @@ class BibliothequeFilteringTest {
     fun `filtre par type absent (null) ne restreint rien`() {
         assertEquals(media, filterMedia(media, BibliothequeFilter.TOUS, selectedType = null))
     }
+
+    @Test
+    fun `filtre par note ne garde que les contenus Vu avec cette note exacte`() {
+        val cinq = perfectBlue.copy(id = "5", rating = 5)
+        val trois = perfectBlue.copy(id = "6", rating = 3)
+        val nonNote = perfectBlue.copy(id = "7")
+
+        val result = filterMedia(listOf(cinq, trois, nonNote, dune), BibliothequeFilter.VU, selectedRating = 5)
+
+        assertEquals(listOf(cinq), result)
+    }
+
+    @Test
+    fun `le filtre par note ne s'applique pas en dehors du filtre Vu`() {
+        val duneNote = dune.copy(rating = 4)
+
+        val result = filterMedia(listOf(duneNote, severance), BibliothequeFilter.TOUS, selectedRating = 5)
+
+        assertEquals(listOf(duneNote, severance), result)
+    }
+
+    @Test
+    fun `filtre par note se combine avec le filtre par type`() {
+        val animeNote = perfectBlue.copy(id = "5", rating = 4)
+        val filmNote = dune.copy(status = WatchStatus.VU, rating = 4)
+
+        val result = filterMedia(listOf(animeNote, filmNote), BibliothequeFilter.VU, selectedType = MediaType.FILM, selectedRating = 4)
+
+        assertEquals(listOf(filmNote), result)
+    }
 }

@@ -29,6 +29,7 @@ fun availableWatchedYears(media: List<Media>): List<Int> =
 /**
  * [watchedYear] ne s'applique qu'au filtre "Vu" : sur les autres filtres, un contenu ne passe pas
  * forcément (encore) par un statut vu, filtrer par année de visionnage n'aurait pas de sens.
+ * Il en va de même pour [selectedRating] (note exacte de 1 à 5) : on ne note que ce qu'on a vu.
  * [selectedType], lui, s'applique sur tous les onglets de statut (Tous/À voir/En cours/Vu).
  */
 fun filterMedia(
@@ -36,10 +37,12 @@ fun filterMedia(
     filter: BibliothequeFilter,
     selectedYear: Int? = null,
     selectedType: MediaType? = null,
+    selectedRating: Int? = null,
 ): List<Media> =
     media.filter { filter.matches(it.status) }
         .filter { filter != BibliothequeFilter.VU || selectedYear == null || watchedYear(it) == selectedYear }
         .filter { selectedType == null || it.type == selectedType }
+        .filter { filter != BibliothequeFilter.VU || selectedRating == null || it.rating == selectedRating }
 
 fun countByFilter(media: List<Media>): Map<BibliothequeFilter, Int> =
     BibliothequeFilter.entries.associateWith { filter -> media.count { filter.matches(it.status) } }

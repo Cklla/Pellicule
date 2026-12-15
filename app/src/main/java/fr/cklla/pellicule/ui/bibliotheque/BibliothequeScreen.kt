@@ -47,6 +47,7 @@ import fr.cklla.pellicule.domain.model.MediaType
 import fr.cklla.pellicule.domain.model.NextEpisode
 import fr.cklla.pellicule.domain.model.WatchStatus
 import fr.cklla.pellicule.ui.components.MediaCard
+import fr.cklla.pellicule.ui.components.RatingChipsRow
 import fr.cklla.pellicule.ui.components.TypeChipsRow
 import fr.cklla.pellicule.ui.components.YearChipsRow
 import fr.cklla.pellicule.ui.labelRes
@@ -87,6 +88,7 @@ fun BibliothequeScreen(
             onFilterSelected = viewModel::onFilterSelected,
             onWatchedYearSelected = viewModel::onWatchedYearSelected,
             onTypeSelected = viewModel::onTypeSelected,
+            onRatingSelected = viewModel::onRatingSelected,
             onMediaClick = onMediaClick,
             onWatchNextEpisode = viewModel::onWatchNextEpisode,
         )
@@ -111,6 +113,7 @@ private fun BibliothequeContent(
     onFilterSelected: (BibliothequeFilter) -> Unit,
     onWatchedYearSelected: (Int?) -> Unit,
     onTypeSelected: (MediaType?) -> Unit,
+    onRatingSelected: (Int?) -> Unit,
     onMediaClick: (String) -> Unit,
     onWatchNextEpisode: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -135,6 +138,12 @@ private fun BibliothequeContent(
                 years = uiState.availableWatchedYears,
                 selectedYear = uiState.selectedWatchedYear,
                 onYearSelected = onWatchedYearSelected,
+            )
+        }
+        if (uiState.selectedFilter == BibliothequeFilter.VU) {
+            RatingChipsRow(
+                selectedRating = uiState.selectedRating,
+                onRatingSelected = onRatingSelected,
             )
         }
         if (uiState.visibleMedia.isEmpty()) {
@@ -284,6 +293,7 @@ private fun BibliothequeContentPreview() {
             onFilterSelected = {},
             onWatchedYearSelected = {},
             onTypeSelected = {},
+            onRatingSelected = {},
             onMediaClick = {},
             onWatchNextEpisode = {},
         )
@@ -314,6 +324,7 @@ private fun BibliothequeProchainEpisodePreview() {
             onFilterSelected = {},
             onWatchedYearSelected = {},
             onTypeSelected = {},
+            onRatingSelected = {},
             onMediaClick = {},
             onWatchNextEpisode = {},
         )
@@ -341,6 +352,7 @@ private fun BibliothequeVuAvecAnneesPreview() {
             onFilterSelected = {},
             onWatchedYearSelected = {},
             onTypeSelected = {},
+            onRatingSelected = {},
             onMediaClick = {},
             onWatchNextEpisode = {},
         )
@@ -356,6 +368,7 @@ private fun BibliothequeEmptyPreview() {
             onFilterSelected = {},
             onWatchedYearSelected = {},
             onTypeSelected = {},
+            onRatingSelected = {},
             onMediaClick = {},
             onWatchNextEpisode = {},
         )
