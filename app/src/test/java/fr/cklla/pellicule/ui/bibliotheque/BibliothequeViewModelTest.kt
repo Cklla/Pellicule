@@ -501,4 +501,51 @@ class BibliothequeViewModelTest {
 
         assertTrue(tvShowRepository.refreshedSeasons.isEmpty())
     }
+
+    @Test
+    fun `selectionner une note restreint la liste Vu, re-cliquer la desselectionne`() = runTest {
+        val repository = fakeMediaRepository(FakeMediaDao())
+        repository.addMedia(Media(title = "Perfect Blue", type = MediaType.ANIME, status = WatchStatus.VU, rating = 5))
+        repository.addMedia(Media(title = "Severance", type = MediaType.SERIE, status = WatchStatus.VU, rating = 3))
+
+        val viewModel = viewModelFor(repository)
+        val collectorJob = launch { viewModel.uiState.collect {} }
+        dispatcher.scheduler.advanceUntilIdle()
+        viewModel.onFilterSelected(BibliothequeFilter.VU)
+        viewModel.onRatingSelected(5)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        var state = viewModel.uiState.value
+        assertEquals(listOf("Perfect Blue"), state.visibleMedia.map { it.title })
+        assertEquals(5, state.selectedRating)
+
+        viewModel.onRatingSelected(5)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        state = viewModel.uiState.value
+        assertEquals(null, state.selectedRating)
+        assertEquals(2, state.visibleMedia.size)
+
+        collectorJob.cancel()
+    }
+
+    @Test
+    fun `changer de filtre de statut reinitialise la note selectionnee`() = runTest {
+        val repository = fakeMediaRepository(FakeMediaDao())
+        repository.addMedia(Media(title = "Perfect Blue", type = MediaType.ANIME, status = WatchStatus.VU, rating = 5))
+
+        val viewModel = viewModelFor(repository)
+        val collectorJob = launch { viewModel.uiState.collect {} }
+        dispatcher.scheduler.advanceUntilIdle()
+        viewModel.onFilterSelected(BibliothequeFilter.VU)
+        viewModel.onRatingSelected(5)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.onFilterSelected(BibliothequeFilter.TOUS)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(null, viewModel.uiState.value.selectedRating)
+
+        collectorJob.cancel()
+    }
 }

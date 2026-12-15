@@ -60,6 +60,33 @@ fun YearChipsRow(
     }
 }
 
+/** Notes proposées de la meilleure à la moins bonne, une chip par valeur exacte de 5 à 1. */
+@Composable
+fun RatingChipsRow(
+    selectedRating: Int?,
+    onRatingSelected: (Int?) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            SecondaryChip(
+                label = stringResource(R.string.filter_note_toutes),
+                selected = selectedRating == null,
+                onClick = { onRatingSelected(null) },
+            )
+        }
+        items(items = (5 downTo 1).toList(), key = { it }) { rating ->
+            SecondaryChip(
+                label = stringResource(R.string.filter_note_valeur, rating),
+                selected = rating == selectedRating,
+                onClick = { onRatingSelected(rating) },
+            )
+        }
+    }
+}
+
 @Composable
 fun SecondaryChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(

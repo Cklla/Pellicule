@@ -42,6 +42,7 @@ class BibliothequeViewModel @Inject constructor(
     private val selectedFilter = MutableStateFlow(BibliothequeFilter.TOUS)
     private val selectedWatchedYear = MutableStateFlow<Int?>(null)
     private val selectedType = MutableStateFlow<MediaType?>(null)
+    private val selectedRating = MutableStateFlow<Int?>(null)
 
     // Un "+1" par contenu à la fois : le suivant se calcule sur l'état que le précédent vient
     // d'écrire, deux écritures concurrentes viseraient le même épisode.
@@ -63,21 +64,26 @@ class BibliothequeViewModel @Inject constructor(
         }
     }.distinctUntilChanged()
 
+    private data class SecondaryFilters(val watchedYear: Int?, val type: MediaType?, val rating: Int?)
+
+    private val secondaryFilters: Flow<SecondaryFilters> =
+        combine(selectedWatchedYear, selectedType, selectedRating, ::SecondaryFilters)
+
     val uiState: StateFlow<BibliothequeUiState> = combine(
         mediaRepository.observeMedia(),
         selectedFilter,
-        selectedWatchedYear,
-        selectedType,
+        secondaryFilters,
         nextEpisodes,
-    ) { media, filter, watchedYear, type, nextEpisodes ->
+    ) { media, filter, secondary, nextEpisodes ->
         BibliothequeUiState(
             isLoading = false,
-            visibleMedia = filterMedia(media, filter, watchedYear, type),
+            visibleMedia = filterMedia(media, filter, secondary.watchedYear, secondary.type, secondary.rating),
             selectedFilter = filter,
             filterCounts = countByFilter(media),
             availableWatchedYears = availableWatchedYears(media),
-            selectedWatchedYear = watchedYear,
-            selectedType = type,
+            selectedWatchedYear = secondary.watchedYear,
+            selectedType = secondary.type,
+            selectedRating = secondary.rating,
             nextEpisodes = nextEpisodes,
         )
     }.stateIn(
@@ -131,6 +137,12 @@ class BibliothequeViewModel @Inject constructor(
         // de statut repart d'une sélection d'année propre plutôt que de garder un choix invisible.
         // Le filtre par type, lui, s'applique sur tous les onglets et reste donc actif.
         selectedWatchedYear.value = null
+        selectedRating.value = null
+    }
+
+    /** Re-sélectionner la note déjà active la désélectionne (retour à "Toutes les notes"). */
+    fun onRatingSelected(rating: Int?) {
+        selectedRating.value = if (rating != null && selectedRating.value == rating) null else rating
     }
 
     /** Re-sélectionner l'année déjà active la désélectionne (retour à "Toutes les années"). */
